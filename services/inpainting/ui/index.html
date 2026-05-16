@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Inpainting — Настройка отделки</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --bg: #0e1116;
+    --surface: #181c24;
+    --surface-2: #20262f;
+    --border: #2a3140;
+    --text: #e6e9ee;
+    --muted: #9aa3b2;
+    --accent: #5b9bff;
+    --accent-strong: #2f7bff;
+    --ok: #5fcf80;
+    --warn: #e0b154;
+    --err: #ef6b6b;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  header h1 {
+    font-size: 17px;
+    margin: 0;
+    font-weight: 600;
+  }
+  nav { display: flex; gap: 6px; margin-left: 12px; }
+  nav button {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font: inherit;
+  }
+  nav button.active {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--border);
+  }
+  nav button:hover:not(.active) { color: var(--text); }
+  main { padding: 18px 22px 60px; max-width: 1500px; margin: 0 auto; }
+  .hidden { display: none !important; }
+
+  /* Tab 1: Настройка отделки */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(360px, 1fr);
+    gap: 20px;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-header h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .panel-header .subtitle { color: var(--muted); font-size: 12px; }
+  .panel-body { padding: 14px 16px; }
+
+  /* Галерея рендеров */
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .view-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: transform 0.15s;
+  }
+  .view-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .view-card img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4/3;
+    object-fit: cover;
+    background: #0a0c10;
+    cursor: zoom-in;
+  }
+  .view-card .meta {
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .view-card .meta strong { color: var(--text); }
+  .view-card.has-final::after {
+    content: "● финал";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: var(--ok);
+    color: #0a0c10;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .view-card { position: relative; }
+
+  /* Список классов */
+  .class-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .class-row {
+    display: grid;
+    grid-template-columns: 32px 1fr 64px;
+    gap: 10px;
+    align-items: center;
+    padding: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .class-color {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .class-info { min-width: 0; }
+  .class-name {
+    font-weight: 600;
+    text-transform: capitalize;
+  }
+  .class-meta {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ref-slot {
+    width: 64px;
+    height: 64px;
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 22px;
+    overflow: hidden;
+    position: relative;
+    transition: border-color 0.15s;
+  }
+  .ref-slot:hover { border-color: var(--accent); color: var(--accent); }
+  .ref-slot.has-ref { border-style: solid; border-color: var(--ok); }
+  .ref-slot.uploading { border-color: var(--warn); color: var(--warn); }
+  .ref-slot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ref-slot .clear {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    width: 18px;
+    height: 18px;
+    background: var(--err);
+    color: #fff;
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    border: 2px solid var(--surface);
+  }
+  .ref-slot.has-ref .clear { display: flex; }
+
+  /* Группы классов */
+  .class-group-title {
+    margin: 6px 0 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding-left: 4px;
+  }
+
+  /* Apply panel */
+  .apply-panel {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .apply-panel .stats { color: var(--muted); font-size: 12px; }
+  button.primary {
+    background: var(--accent-strong);
+    color: #fff;
+    border: none;
+    padding: 9px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+  }
+  button.primary:hover { background: var(--accent); }
+  button.primary:disabled {
+    background: var(--surface);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+  button.secondary {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font: inherit;
+  }
+  button.secondary:hover { color: var(--text); border-color: var(--accent); }
+
+  /* Notification */
+  #toast {
+    position: fixed;
+    bottom: 22px;
+    right: 22px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 12px 16px;
+    border-radius: 8px;
+    max-width: 380px;
+    z-index: 100;
+    transform: translateX(420px);
+    transition: transform 0.25s;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.4);
+  }
+  #toast.show { transform: translateX(0); }
+  #toast.error { border-color: var(--err); }
+  #toast.ok { border-color: var(--ok); }
+
+  /* Lightbox */
+  #lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 24px;
+  }
+  #lightbox.show { display: flex; }
+  #lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+
+  /* Tab 2: Интерьеры квартир */
+  .apartments-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+  }
+  .apartment-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .apartment-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+  .apartment-card .thumb-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--border);
+  }
+  .apartment-card .thumb-strip img {
+    width: 100%;
+    aspect-ratio: 4/3;
+    object-fit: cover;
+    background: #0a0c10;
+  }
+  .apartment-card .info {
+    padding: 12px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .apartment-card .info .code {
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .apartment-card .info .count {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* Metrics tables */
+  .table-wrap { overflow-x: auto; margin: 8px 0 18px; }
+  .metrics-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .metrics-table th, .metrics-table td {
+    text-align: left;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .metrics-table th {
+    background: var(--surface-2);
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+    position: sticky;
+    top: 0;
+  }
+  .metrics-table tr:hover td { background: rgba(91, 155, 255, 0.04); }
+  .metrics-table td.verdict-ok { color: var(--ok); font-weight: 600; }
+  .metrics-table td.verdict-bad { color: var(--warn); font-weight: 600; }
+  .metrics-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .metrics-title { font-size: 13px; font-weight: 600; margin: 10px 0 4px; color: var(--muted); }
+  .metrics-help {
+    margin-top: 18px;
+    background: var(--surface-2);
+    padding: 10px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .metrics-help summary { cursor: pointer; color: var(--text); }
+  .metrics-help ul { margin: 8px 0 0; padding-left: 18px; }
+  .metrics-help li { margin-bottom: 4px; }
+  .summary-card {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .summary-card .stat {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .summary-card .stat .label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .summary-card .stat .val {
+    font-size: 18px;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+
+  /* Ref requirements hint */
+  .ref-hint {
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    border-radius: 5px;
+    margin-bottom: 10px;
+  }
+
+  /* Spinner */
+  .spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .center { text-align: center; padding: 30px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Interior Inpainting</h1>
+  <nav>
+    <button id="tab-decor-btn" class="active">Настройка отделки</button>
+    <button id="tab-apartments-btn">Интерьеры квартир</button>
+    <button id="tab-metrics-btn">Метрики качества</button>
+  </nav>
+  <div style="margin-left:auto;color:var(--muted);font-size:12px" id="apt-label"></div>
+  <button class="secondary" id="reload-featured">Сменить квартиру</button>
+</header>
+
+<main>
+  <!-- TAB 1: Настройка отделки -->
+  <section id="tab-decor">
+    <div class="layout">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Рендеры квартиры</h2>
+          <span class="subtitle" id="renders-subtitle"></span>
+        </div>
+        <div class="panel-body">
+          <div class="gallery" id="gallery">
+            <div class="center">Загружаю…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Классы и референсы</h2>
+          <span class="subtitle" id="classes-subtitle"></span>
+        </div>
+        <div class="panel-body">
+          <div class="ref-hint" id="ref-hint">
+            Требования к референсам: загружаю…
+          </div>
+          <div class="class-list" id="class-list">
+            <div class="center">Загружаю…</div>
+          </div>
+          <div class="apply-panel">
+            <div class="stats" id="apply-stats">Выбрано рефов: 0</div>
+            <button class="primary" id="apply-btn" disabled>Применить стиль</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Интерьеры квартир -->
+  <section id="tab-apartments" class="hidden">
+    <div class="apartments-grid" id="apt-grid">
+      <div class="center">Загружаю…</div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Метрики качества -->
+  <section id="tab-metrics" class="hidden">
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Метрики качества по квартире</h2>
+        <span class="subtitle" id="metrics-subtitle"></span>
+      </div>
+      <div class="panel-body">
+        <div id="metrics-summary"></div>
+        <h3 class="metrics-title">Базовые рендеры (после render_generator)</h3>
+        <div class="table-wrap">
+          <table class="metrics-table" id="metrics-base">
+            <thead>
+              <tr>
+                <th>Помещение</th>
+                <th>Sharp ↑</th>
+                <th>Bright</th>
+                <th>Contrast</th>
+                <th>Color</th>
+                <th>Edge IoU ↑</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <h3 class="metrics-title">Финальные рендеры (после inpainting)</h3>
+        <div class="table-wrap">
+          <table class="metrics-table" id="metrics-final">
+            <thead>
+              <tr>
+                <th>Помещение</th>
+                <th>Sharp ↑</th>
+                <th>Bright</th>
+                <th>Contrast</th>
+                <th>Color</th>
+                <th>SSIM vs base</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <details class="metrics-help">
+          <summary>Как читать метрики</summary>
+          <ul>
+            <li><b>Sharpness</b> — variance of Laplacian. &lt;50 — мыло; 100–500 — норма; &gt;500 — резко.</li>
+            <li><b>Brightness</b> — средняя luminance 0..255. Норма 70–170.</li>
+            <li><b>Contrast</b> — std luminance. Норма 40–80.</li>
+            <li><b>Colorfulness</b> — Hasler & Suesstrunk. &gt;30 — насыщенно, &lt;15 — блёкло.</li>
+            <li><b>Edge IoU ↑</b> — сходство контуров рендера с входным Canny. &lt;0.1 — ControlNet «уехал», норма 0.15–0.4.</li>
+            <li><b>SSIM vs base</b> — насколько финал отличается от базового. &lt;0.3 — переинпейнтили; &gt;0.985 — ничего не изменилось.</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+<div id="lightbox"><img id="lightbox-img" src="" alt=""></div>
+
+<script>
+const API = "/api";
+let currentApt = null;
+let currentClasses = [];
+
+// ── tabs ────────────────────────────────────────────────────────────
+const tabs = {
+  decor:      { panel: document.getElementById("tab-decor"),      btn: document.getElementById("tab-decor-btn") },
+  apartments: { panel: document.getElementById("tab-apartments"), btn: document.getElementById("tab-apartments-btn") },
+  metrics:    { panel: document.getElementById("tab-metrics"),    btn: document.getElementById("tab-metrics-btn") },
+};
+for (const [name, t] of Object.entries(tabs)) {
+  t.btn.onclick = () => switchTab(name);
+}
+
+function switchTab(name) {
+  for (const [n, t] of Object.entries(tabs)) {
+    if (n === name) {
+      t.panel.classList.remove("hidden");
+      t.btn.classList.add("active");
+    } else {
+      t.panel.classList.add("hidden");
+      t.btn.classList.remove("active");
+    }
+  }
+  if (name === "apartments") loadApartmentsGrid();
+  if (name === "metrics") loadMetrics();
+}
+
+// ── toast ───────────────────────────────────────────────────────────
+function toast(msg, type = "") {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "show " + type;
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => t.classList.remove("show"), 4500);
+}
+
+// ── lightbox ────────────────────────────────────────────────────────
+const lb = document.getElementById("lightbox");
+const lbImg = document.getElementById("lightbox-img");
+lb.onclick = () => lb.classList.remove("show");
+function openLightbox(src) {
+  lbImg.src = src;
+  lb.classList.add("show");
+}
+
+// ── ref requirements (для подсказки около аплоада) ──────────────────
+async function loadRefRequirements() {
+  try {
+    const res = await fetch(`${API}/ref/requirements`);
+    const r = await res.json();
+    document.getElementById("ref-hint").innerHTML =
+      `Требования к референсам: ${r.allowed_formats.join("/")}, ` +
+      `${r.min_dimension}–${r.max_dimension}px по стороне, ` +
+      `aspect ≤ ${r.max_aspect_ratio}:1, ≤ ${r.max_size_mb} МБ, не однотонные.`;
+  } catch (e) {
+    document.getElementById("ref-hint").textContent =
+      "Не получил требования к референсам";
+  }
+}
+
+// ── featured apartment ──────────────────────────────────────────────
+async function loadFeatured() {
+  try {
+    const res = await fetch(`${API}/apartments/featured`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || res.statusText);
+    }
+    const data = await res.json();
+    currentApt = data.apartment_code;
+    document.getElementById("apt-label").textContent =
+      `Квартира ${currentApt} (${data.view_count} вид${pluralize(data.view_count)})`;
+    await Promise.all([loadViews(), loadClasses()]);
+  } catch (e) {
+    toast("Не смог загрузить квартиру: " + e.message, "error");
+    document.getElementById("gallery").innerHTML =
+      `<div class="center">Нет данных. Сначала прогони mask_processor + render_generator.</div>`;
+    document.getElementById("class-list").innerHTML =
+      `<div class="center">Нет данных.</div>`;
+  }
+}
+
+function pluralize(n) {
+  const last = n % 10;
+  if (n >= 11 && n <= 14) return "ов";
+  if (last === 1) return "";
+  if (last >= 2 && last <= 4) return "а";
+  return "ов";
+}
+
+async function loadViews() {
+  const res = await fetch(`${API}/apartments/${currentApt}/views`);
+  const data = await res.json();
+  document.getElementById("renders-subtitle").textContent =
+    `${data.view_count} файл${pluralize(data.view_count)}`;
+  const g = document.getElementById("gallery");
+  if (!data.views.length) {
+    g.innerHTML = `<div class="center">Нет видов.</div>`;
+    return;
+  }
+  g.innerHTML = "";
+  for (const v of data.views) {
+    const card = document.createElement("div");
+    card.className = "view-card" + (v.final_render_url ? " has-final" : "");
+    const url = v.final_render_url || v.base_render_url;
+    card.innerHTML = `
+      <img src="${url}" alt="${v.base_name}" data-full="${url}" />
+      <div class="meta">
+        <strong>${v.room_name || v.base_name}</strong>
+        <span>вид ${v.view_no || "?"}</span>
+      </div>`;
+    card.querySelector("img").onclick = e => openLightbox(e.target.dataset.full);
+    g.appendChild(card);
+  }
+}
+
+// ── classes ─────────────────────────────────────────────────────────
+// Группировка строится автоматически по флагу is_stuff из ADE20K-палитры:
+//   Stuff   → амморфные поверхности (wall, floor, ceiling, sky, road, ...)
+//   Things  → счётные объекты (chair, table, bed, ...)
+function classGroup(c) {
+  return c.is_stuff ? "Поверхности и фон" : "Объекты и мебель";
+}
+
+async function loadClasses() {
+  const res = await fetch(`${API}/apartments/${currentApt}/classes`);
+  const data = await res.json();
+  currentClasses = data.classes;
+
+  document.getElementById("classes-subtitle").textContent =
+    `${data.classes.length} класс${pluralize(data.classes.length)} в масках`;
+
+  const list = document.getElementById("class-list");
+  if (!data.classes.length) {
+    list.innerHTML =
+      `<div class="center">В семантических масках этой квартиры не найдено классов из CSV-палитры.</div>`;
+    updateApplyState();
+    return;
+  }
+
+  // группируем по is_stuff (порядок гарантируем: Stuff сверху, Things снизу)
+  const grouped = { "Поверхности и фон": [], "Объекты и мебель": [] };
+  for (const c of data.classes) {
+    grouped[classGroup(c)].push(c);
+  }
+
+  list.innerHTML = "";
+  for (const [groupName, classes] of Object.entries(grouped)) {
+    if (!classes.length) continue;
+    const title = document.createElement("div");
+    title.className = "class-group-title";
+    title.textContent = `${groupName} · ${classes.length}`;
+    list.appendChild(title);
+    for (const c of classes) list.appendChild(renderClassRow(c));
+  }
+  updateApplyState();
+}
+
+function renderClassRow(c) {
+  const row = document.createElement("div");
+  row.className = "class-row";
+  row.dataset.cls = c.class_name;
+
+  const color = `rgb(${c.color[0]},${c.color[1]},${c.color[2]})`;
+  const refUrl = c.ref_url ? c.ref_url + "?t=" + Date.now() : null;
+  const refSrcLabel = c.ref_source === "apartment"
+    ? "загружен"
+    : c.ref_source === "csv_default"
+      ? "из CSV"
+      : "—";
+
+  const aliasText = c.aliases && c.aliases.length
+    ? ` <span style="color:var(--muted)">(${c.aliases.join(", ")})</span>`
+    : "";
+  row.innerHTML = `
+    <div class="class-color" style="background:${color}" title="rgb(${c.color.join(",")})"></div>
+    <div class="class-info">
+      <div class="class-name">${c.class_name}${aliasText}</div>
+      <div class="class-meta">площадь ${(c.area_max * 100).toFixed(1)}% · в ${c.present_in_views.length} виде · ref: ${refSrcLabel}</div>
+    </div>
+    <label class="ref-slot ${c.has_ref ? "has-ref" : ""}" title="Загрузить референс">
+      ${refUrl ? `<img src="${refUrl}" alt="" />` : "+"}
+      <input type="file" accept="image/*" hidden />
+      <span class="clear" title="Удалить">×</span>
+    </label>`;
+
+  const slot = row.querySelector(".ref-slot");
+  const input = slot.querySelector("input");
+  const clearBtn = slot.querySelector(".clear");
+
+  // ⚠ <label> с <input type="file"> ВНУТРИ уже сам открывает диалог по клику —
+  // дополнительный input.click() приводил к двойному открытию. Не добавляем
+  // slot.onclick. Только clear-кнопку нужно выделить, чтобы её клик не
+  // проксировался в input.
+  input.onchange = () => {
+    if (input.files[0]) {
+      uploadRef(c.class_name, input.files[0], slot);
+      // сбрасываем value чтобы повторный выбор того же файла снова сработал
+      input.value = "";
+    }
+  };
+  clearBtn.onclick = e => {
+    e.preventDefault();   // блокируем дефолтное проксирование label→input
+    e.stopPropagation();
+    deleteRef(c.class_name, slot);
+  };
+  return row;
+}
+
+async function uploadRef(className, file, slot) {
+  slot.classList.add("uploading");
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const res = await fetch(
+      `${API}/apartments/${currentApt}/refs/${encodeURIComponent(className)}`,
+      { method: "POST", body: fd }
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || res.statusText);
+    }
+    const data = await res.json();
+    const v = data.validation;
+    toast(
+      `Загружен референс для ${className}: ${v.width}×${v.height} ${v.format}, ${v.size_kb} KB`,
+      "ok"
+    );
+    // обновляем слот
+    slot.classList.remove("uploading");
+    slot.classList.add("has-ref");
+    let img = slot.querySelector("img");
+    if (!img) {
+      img = document.createElement("img");
+      slot.insertBefore(img, slot.querySelector("input"));
+    }
+    img.src = data.ref_url + "?t=" + Date.now();
+    // помечаем, что у класса теперь есть ref
+    const c = currentClasses.find(x => x.class_name === className);
+    if (c) {
+      c.has_ref = true;
+      c.ref_source = "apartment";
+      c.ref_url = data.ref_url;
+    }
+    updateApplyState();
+  } catch (e) {
+    slot.classList.remove("uploading");
+    toast(`Ошибка загрузки: ${e.message}`, "error");
+  }
+}
+
+async function deleteRef(className, slot) {
+  if (!confirm(`Удалить референс для ${className}?`)) return;
+  try {
+    const res = await fetch(
+      `${API}/apartments/${currentApt}/refs/${encodeURIComponent(className)}`,
+      { method: "DELETE" }
+    );
+    if (!res.ok) throw new Error(res.statusText);
+    toast(`Референс ${className} удалён`, "ok");
+    slot.classList.remove("has-ref");
+    const img = slot.querySelector("img");
+    if (img) img.remove();
+    const c = currentClasses.find(x => x.class_name === className);
+    if (c) {
+      // если был CSV default — он снова станет источником после refresh
+      c.has_ref = false;
+      c.ref_source = null;
+      c.ref_url = null;
+    }
+    // перезагружаем список (CSV default может вернуться)
+    await loadClasses();
+  } catch (e) {
+    toast("Ошибка: " + e.message, "error");
+  }
+}
+
+function updateApplyState() {
+  const withRef = currentClasses.filter(c => c.has_ref);
+  document.getElementById("apply-stats").textContent =
+    `Готовы к применению: ${withRef.length} из ${currentClasses.length} класс${pluralize(currentClasses.length)}`;
+  document.getElementById("apply-btn").disabled = withRef.length === 0;
+}
+
+// ── apply ───────────────────────────────────────────────────────────
+const applyBtn = document.getElementById("apply-btn");
+applyBtn.onclick = async () => {
+  const withRef = currentClasses.filter(c => c.has_ref).map(c => c.class_name);
+  if (!withRef.length) return;
+  if (!confirm(
+    `Применить inpainting на всех видах квартиры ${currentApt}?\n` +
+    `Классы: ${withRef.join(", ")}\n\n` +
+    `Это может занять 5–15 минут на RTX 3070.\n` +
+    `Предыдущие финальные рендеры уйдут в backups/.`
+  )) return;
+
+  const original = applyBtn.innerHTML;
+  applyBtn.disabled = true;
+  applyBtn.innerHTML = `<span class="spinner"></span> Применяю стиль…`;
+
+  try {
+    const res = await fetch(`${API}/apartments/${currentApt}/apply`, { method: "POST" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || res.statusText);
+    }
+    const data = await res.json();
+    toast(
+      `Готово! Обработано ${data.processed} вид${pluralize(data.processed)} ` +
+      `за ${data.elapsed_sec}с, классов: ${data.classes_used.join(", ")}` +
+      (data.errors.length ? ` (ошибок: ${data.errors.length})` : ""),
+      data.errors.length ? "error" : "ok"
+    );
+    await loadViews();  // показать новые финалы
+  } catch (e) {
+    toast("Ошибка применения: " + e.message, "error");
+  } finally {
+    applyBtn.innerHTML = original;
+    updateApplyState();
+  }
+};
+
+// ── reload featured ─────────────────────────────────────────────────
+document.getElementById("reload-featured").onclick = () => loadFeatured();
+
+// ── tab 2: apartments grid ──────────────────────────────────────────
+async function loadApartmentsGrid() {
+  const grid = document.getElementById("apt-grid");
+  grid.innerHTML = `<div class="center">Загружаю…</div>`;
+  try {
+    const res = await fetch(`${API}/apartments`);
+    const data = await res.json();
+    if (!data.length) {
+      grid.innerHTML = `<div class="center">Нет квартир.</div>`;
+      return;
+    }
+    grid.innerHTML = "";
+    for (const apt of data) {
+      const card = document.createElement("div");
+      card.className = "apartment-card";
+      const thumbs = apt.base_names.slice(0, 4).map(bn => {
+        // пробуем сначала final, fallback на base
+        return `<img src="${API}/files/final_render/${bn}" onerror="this.src='${API}/files/base_render/${bn}'" alt="${bn}" />`;
+      }).join("");
+      card.innerHTML = `
+        <div class="thumb-strip">${thumbs}</div>
+        <div class="info">
+          <span class="code">Квартира ${apt.apartment_code}</span>
+          <span class="count">${apt.view_count} вид${pluralize(apt.view_count)}</span>
+        </div>`;
+      card.onclick = () => {
+        currentApt = apt.apartment_code;
+        document.getElementById("apt-label").textContent =
+          `Квартира ${currentApt} (${apt.view_count} вид${pluralize(apt.view_count)})`;
+        loadViews();
+        loadClasses();
+        switchTab("decor");
+      };
+      grid.appendChild(card);
+    }
+  } catch (e) {
+    grid.innerHTML = `<div class="center">Ошибка: ${e.message}</div>`;
+  }
+}
+
+// ── metrics ─────────────────────────────────────────────────────────
+async function loadMetrics() {
+  if (!currentApt) {
+    document.getElementById("metrics-subtitle").textContent =
+      "Сначала выбери квартиру во вкладке «Настройка отделки»";
+    return;
+  }
+  document.getElementById("metrics-subtitle").textContent = `квартира ${currentApt} · считаю…`;
+
+  const tbBase = document.querySelector("#metrics-base tbody");
+  const tbFinal = document.querySelector("#metrics-final tbody");
+  tbBase.innerHTML = `<tr><td colspan="7" class="center">Считаю метрики…</td></tr>`;
+  tbFinal.innerHTML = `<tr><td colspan="7" class="center">—</td></tr>`;
+
+  try {
+    const res = await fetch(`${API}/apartments/${currentApt}/metrics`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || res.statusText);
+    }
+    const data = await res.json();
+    document.getElementById("metrics-subtitle").textContent =
+      `квартира ${data.apartment_code} · ${data.view_count} вид${pluralize(data.view_count)}`;
+
+    // summary
+    const s = data.summary;
+    const summary = document.getElementById("metrics-summary");
+    summary.innerHTML = `
+      <div class="summary-card">
+        <div class="stat">
+          <div class="label">База — OK</div>
+          <div class="val">${s.base.ok_count} / ${s.base.count}</div>
+        </div>
+        <div class="stat">
+          <div class="label">База — Sharp avg</div>
+          <div class="val">${s.base.sharpness_avg ?? "—"}</div>
+        </div>
+        <div class="stat">
+          <div class="label">База — Edge IoU avg</div>
+          <div class="val">${s.base.edge_iou_avg ?? "—"}</div>
+        </div>
+        <div class="stat">
+          <div class="label">Финал — OK</div>
+          <div class="val">${s.final.ok_count} / ${s.final.count}</div>
+        </div>
+        <div class="stat">
+          <div class="label">Финал — SSIM avg</div>
+          <div class="val">${s.final.ssim_vs_base_avg ?? "—"}</div>
+        </div>
+      </div>`;
+
+    // base table
+    tbBase.innerHTML = "";
+    for (const r of data.rows) {
+      const m = r.base_metrics;
+      if (!m) {
+        tbBase.insertAdjacentHTML("beforeend", `
+          <tr><td>${r.room_name || r.base_name}</td>
+              <td colspan="6" class="center">—</td></tr>`);
+        continue;
+      }
+      tbBase.insertAdjacentHTML("beforeend", `
+        <tr>
+          <td>${r.room_name || r.base_name} <span style="color:var(--muted)">· вид ${r.view_no || "?"}</span></td>
+          <td class="num">${m.sharpness}</td>
+          <td class="num">${m.brightness}</td>
+          <td class="num">${m.contrast}</td>
+          <td class="num">${m.colorfulness}</td>
+          <td class="num">${m.edge_iou_canny ?? "—"}</td>
+          <td class="${m.verdict === "ok" ? "verdict-ok" : "verdict-bad"}">${m.verdict}</td>
+        </tr>`);
+    }
+
+    // final table
+    tbFinal.innerHTML = "";
+    const finalRows = data.rows.filter(r => r.final_metrics);
+    if (finalRows.length === 0) {
+      tbFinal.innerHTML = `<tr><td colspan="7" class="center">Финальных рендеров ещё нет — нажми «Применить стиль».</td></tr>`;
+    } else {
+      for (const r of finalRows) {
+        const m = r.final_metrics;
+        tbFinal.insertAdjacentHTML("beforeend", `
+          <tr>
+            <td>${r.room_name || r.base_name} <span style="color:var(--muted)">· вид ${r.view_no || "?"}</span></td>
+            <td class="num">${m.sharpness}</td>
+            <td class="num">${m.brightness}</td>
+            <td class="num">${m.contrast}</td>
+            <td class="num">${m.colorfulness}</td>
+            <td class="num">${m.ssim_vs_base}</td>
+            <td class="${m.verdict === "ok" ? "verdict-ok" : "verdict-bad"}">${m.verdict}</td>
+          </tr>`);
+      }
+    }
+  } catch (e) {
+    tbBase.innerHTML = `<tr><td colspan="7" class="center">Ошибка: ${e.message}</td></tr>`;
+    document.getElementById("metrics-subtitle").textContent = "ошибка";
+  }
+}
+
+// ── boot ────────────────────────────────────────────────────────────
+loadRefRequirements();
+loadFeatured();
+</script>
+</body>
+</html>

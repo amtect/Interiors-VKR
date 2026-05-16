@@ -1,0 +1,13 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.0
+diffusers==0.31.0
+transformers==4.46.2
+accelerate==1.1.1
+safetensors==0.4.5
+Pillow==10.4.0
+numpy==1.26.4
+pydantic==2.9.2
+huggingface_hub==0.26.2
+opencv-python-headless==4.10.0.84
+python-multipart==0.0.12
+scikit-image==0.24.0

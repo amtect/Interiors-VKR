@@ -1,0 +1,203 @@
+# Render Pipeline — 3 микросервиса + оркестратор
+# v6.1 HOTFIX:
+#   - MASK_BLUR_PX 15 -> 6  (было слишком мягко, давало размытые швы)
+#   - MASK_ERODE_PX 2  (возврат; помогает избежать перекрытий на краях)
+#   - убраны TEXTURE_STRENGTH / OBJECT_STRENGTH как отдельные переменные
+#     (возврат к единому INPAINT_STRENGTH=0.75)
+#   - IP_ADAPTER_SCALE 0.85 -> 0.70 (меньше влияния = меньше галлюцинаций)
+
+x-data-volumes: &data-volumes
+  - ./data:/data
+  - model_cache:/models/hf_cache
+
+services:
+  mask_processor:
+    build:
+      context: .
+      dockerfile: services/mask_processor/Dockerfile
+    container_name: mask_processor
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./data/original:/data/original
+      - ./data/canny:/data/canny
+      - ./data/semantic:/data/semantic
+      - ./data/output:/data/output
+    environment:
+      PORT: "8001"
+      ORIGINAL_DIR: /data/original
+      CANNY_DIR: /data/canny
+      SEMSEG_DIR: /data/semantic
+      OUTPUT_ROOT: /data/output
+      INVERTED_DIR: /data/output/processed_masks/canny_inv
+      BIN_DIR: /data/output/processed_masks/canny
+      SEMSEG_CLEAN_DIR: /data/output/processed_masks/semantic
+      METADATA_DB: /data/output/metadata_registry.sqlite
+      RENAMED_ENABLED: "true"
+      SIMILARITY_THRESHOLD: "0.85"
+      CANNY_THRESHOLD: "128"
+      FLOOR_SEM_COLOR: "80,50,50"
+      SEM_MORPH_RADIUS: "2"
+    restart: on-failure:3
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  render_generator:
+    build:
+      context: .
+      dockerfile: services/render_generator/Dockerfile
+    container_name: render_generator
+    ports:
+      - "8002:8002"
+    volumes: *data-volumes
+    environment:
+      CANNY_IN: /data/output/processed_masks/canny_inv
+      SEMANTIC_IN: /data/output/processed_masks/semantic
+      RENDER_OUT: /data/output/base_render
+      METADATA_DB: /data/output/metadata_registry.sqlite
+      SDXL_MODEL: ${SDXL_MODEL:-SG161222/RealVisXL_V4.0}
+      CONTROLNET_CANNY_ID: ${CONTROLNET_CANNY_ID:-diffusers/controlnet-canny-sdxl-1.0}
+      CONTROLNET_SEG_ID: ${CONTROLNET_SEG_ID:-SargeZT/sdxl-controlnet-seg}
+      ENABLE_SEG_CONTROLNET: ${ENABLE_SEG_CONTROLNET:-false}
+      LORA_PATH: ${LORA_PATH:-}
+      LORA_SCALE: ${LORA_SCALE:-0.7}
+      GUIDANCE_SCALE: "6.5"
+      CONTROLNET_CANNY_SCALE: "0.85"
+      CONTROLNET_SEG_SCALE: "0.45"
+      NUM_STEPS: "22"
+      SEED: "42"
+      OUTPUT_SIZE: ${OUTPUT_SIZE:-768}
+      USE_CPU_OFFLOAD: ${USE_CPU_OFFLOAD:-true}
+      USE_SEQUENTIAL_OFFLOAD: ${USE_SEQUENTIAL_OFFLOAD:-true}
+      USE_VAE_SLICING: "true"
+      USE_KARRAS_SIGMAS: "true"
+      PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+      DEFAULT_PROMPT: "photorealistic empty interior photograph, modern apartment, bare walls, clean composition, natural daylight from window, soft shadows, detailed building materials, architectural photography, minimalist staging, no decoration, no furniture beyond floor plan, 8k, sharp focus, professional interior design"
+      NEGATIVE_PROMPT: "vase, decorative vase, flowerpot, potted plant, hanging plant, indoor plant, flowers, bouquet, balcony, terrace, books, decorative items, ornaments, knick-knacks, paintings, framed picture, wall art, lamp on table, candles, decor objects, clutter, extra furniture, blurry, low quality, distorted, cartoon, painting style, illustration, warped geometry, bad perspective, deformed walls, crooked lines, text, watermark, oversaturated, overexposed, people, person, animal, pet, messy, cluttered room"
+      HUGGINGFACE_TOKEN: ${HF_TOKEN}
+    restart: on-failure:3
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 240s
+      retries: 5
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  inpainting:
+    build:
+      context: .
+      dockerfile: services/inpainting/Dockerfile
+    container_name: inpainting
+    ports:
+      - "8003:8003"
+    volumes: *data-volumes
+    # ── v9: настоящий SDXL-inpaint + bbox-кроп + RGBA-fix + color tolerance ──
+    command: ["uvicorn", "app_v9:app", "--host", "0.0.0.0", "--port", "8003",
+              "--workers", "1", "--timeout-keep-alive", "600"]
+    environment:
+      SEMANTIC_IN: /data/output/processed_masks/semantic
+      BASE_RENDER: /data/output/base_render
+      FINAL_OUT: /data/output/final_render
+      BACKUP_DIR: /data/output/backups
+      REFS_DIR: /data/refs
+      CSV_PATH: /data/color_coding_semantic_segmentation_classes.csv
+      PROMPT_OVERRIDES_PATH: /data/prompt_overrides.csv
+      METADATA_DB: /data/output/metadata_registry.sqlite
+
+      # v9 использует hard-coded diffusers/stable-diffusion-xl-1.0-inpainting-0.1
+      # внутри V9Config — это правильный inpaint-чекпойнт с 9-канальным UNet.
+
+      # Параметры генерации
+      INPAINT_STRENGTH: "0.99"     # FLUX-like: почти полная регенерация внутри маски
+      GUIDANCE_SCALE: "7.5"
+      NUM_STEPS: "35"
+      SEED: "42"
+      IP_ADAPTER_SCALE: "0.85"     # сильнее держит идентичность ref'а
+
+      # Color matching и маска
+      COLOR_TOLERANCE_L1: "30"     # шум >30 L1 от палитры → unknown (не инпейнтится)
+      MASK_DILATE_PX: "3"          # чуть расширяем чтобы зацепить тень
+      COMPOSITE_FEATHER_PX: "5"
+
+      # Bbox-кроп — главный фикс для мелких объектов
+      BBOX_CROP_PADDING: "0.25"
+      CROP_TARGET_SIZE: "1024"
+
+      # Память (для 8GB VRAM включи sequential)
+      USE_CPU_OFFLOAD: ${USE_CPU_OFFLOAD:-true}
+      USE_SEQUENTIAL_OFFLOAD: ${USE_SEQUENTIAL_OFFLOAD:-false}
+
+      PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+      HUGGINGFACE_TOKEN: ${HF_TOKEN}
+    restart: on-failure:3
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 180s
+      retries: 5
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  lora_trainer:
+    profiles: ["training"]
+    build:
+      context: .
+      dockerfile: tools/lora_trainer/Dockerfile
+    container_name: lora_trainer
+    volumes: *data-volumes
+    environment:
+      SDXL_MODEL: ${SDXL_MODEL:-SG161222/RealVisXL_V4.0}
+      HUGGINGFACE_TOKEN: ${HF_TOKEN}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    container_name: orchestrator
+    ports:
+      - "8000:8000"
+    environment:
+      MASK_PROCESSOR_URL: http://mask_processor:8001
+      RENDER_GENERATOR_URL: http://render_generator:8002
+      INPAINTING_URL: http://inpainting:8003
+      REQUEST_TIMEOUT: "3600"
+    depends_on:
+      mask_processor:
+        condition: service_healthy
+      render_generator:
+        condition: service_healthy
+      inpainting:
+        condition: service_healthy
+    restart: on-failure:3
+
+volumes:
+  model_cache:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${HF_CACHE_DIR:-./hf_cache}

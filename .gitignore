@@ -1,0 +1,49 @@
+# secrets
+.env
+*.env.local
+
+# python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# virtual envs
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# model cache (large)
+hf_cache/
+.hf_cache/
+models_cache/
+
+# pipeline outputs (generated, not tracked)
+data/output/
+data/refs/
+data/lora_training/
+data/original/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# experiment tracking
+mlruns/
+wandb/
+.mlflow/
+
+# test artifacts
+.pytest_cache/
+.coverage
+htmlcov/
